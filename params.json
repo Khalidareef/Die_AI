@@ -1,0 +1,22 @@
+{
+  "W": 40,
+  "wall": 3,
+  "D": 150,
+  "T_m": 50,
+  "T_c": 45,
+  "r_in": 26,
+  "r_out": 48,
+  "bridge_w": 10,
+  "weld_r": 52,
+  "weld_d": 15,
+  "bearing": 8,
+  "relief": 2,
+  "port_scales": [1.0, 1.0, 1.0, 1.0],
+  "export_step": true,
+  "profile_zones": [
+    {"area": 111.0, "perim": 74.0, "centroid": [18.5, 0.0]},
+    {"area": 111.0, "perim": 74.0, "centroid": [0.0, 18.5]},
+    {"area": 111.0, "perim": 74.0, "centroid": [-18.5, 0.0]},
+    {"area": 111.0, "perim": 74.0, "centroid": [0.0, -18.5]}
+  ]
+}
