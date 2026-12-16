@@ -1,5 +1,6 @@
 import json
 import math
+import sys
 import FreeCAD as App  # type: ignore
 import Part            # type: ignore
 
@@ -61,23 +62,29 @@ def make_porthole_4cav(
                 p_copy = p_copy.mirror(V(0, 0, 0), V(0, 1, 0))
             all_ports.append(p_copy)
 
+    # ترتيب السريان (+Z): غرفة اللحام ثم bearing ثم relief
+    z_bear = T_m + weld_d              # بداية الـ bearing
+    z_rel = z_bear + bearing           # بداية الـ relief
+
     # ---------- Mandrel (الـ 4 تجاويف) ----------
     plate = Part.makeCylinder(D / 2.0, T_m)
     for p in all_ports:
         plate = plate.cut(p)
 
     mandrel = plate
+    core_z0 = T_m - 5.0
+    core_h = z_rel + 1.0 - core_z0     # القلب ينتهي بعد الـ bearing بـ 1 mm
     for sx, sy in [(1, 1), (-1, 1), (-1, -1), (1, -1)]:
-        nose = box_at(inner_w, inner_h, T_c + 5.0, sx * cx, sy * cy, T_m - 5.0)
+        nose = box_at(inner_w, inner_h, core_h, sx * cx, sy * cy, core_z0)
         mandrel = mandrel.fuse(nose)
 
     # ---------- Cap (الـ 4 تجاويف) ----------
     cap = Part.makeCylinder(D / 2.0, T_c, V(0, 0, T_m))
-    rel_h = T_c - weld_d - bearing + 1.0
+    rel_h = T_m + T_c - z_rel + 1.0    # حتى وجه الخروج
     for sx, sy in [(1, 1), (-1, 1), (-1, -1), (1, -1)]:
-        cap = cap.cut(Part.makeCylinder(weld_r, weld_d, V(sx * cx, sy * cy, T_m - 1.0)))
-        cap = cap.cut(box_at(W_hot + 2.0 * relief, H_hot + 2.0 * relief, rel_h, sx * cx, sy * cy, T_m + weld_d - 1.0))
-        cap = cap.cut(box_at(W_hot, H_hot, bearing + 1.0, sx * cx, sy * cy, T_m + T_c - bearing))
+        cap = cap.cut(Part.makeCylinder(weld_r, weld_d + 1.0, V(sx * cx, sy * cy, T_m - 1.0)))
+        cap = cap.cut(box_at(W_hot, H_hot, bearing + 1.0, sx * cx, sy * cy, z_bear - 1.0))
+        cap = cap.cut(box_at(W_hot + 2.0 * relief, H_hot + 2.0 * relief, rel_h, sx * cx, sy * cy, z_rel))
 
     return mandrel, cap, q1_ports
 
@@ -126,12 +133,26 @@ def run_freecad_evaluation(params_path="params_4cav.json", out_path="metrics_4ca
         mandrel.exportStep("out_4cav_mandrel.step")
         cap.exportStep("out_4cav_cap.step")
 
+    # ---------- فحص الحاوية (بالتماثل يكفي الربع الأول) ----------
+    R_c = cfg.get("D_container", 187.0) / 2.0
+    disk = Part.makeCylinder(R_c, T_m)
+    outside_pct = 100.0 * sum(p.cut(disk).Volume for p in q1_ports) / sum(p.Volume for p in q1_ports)
+    weld_reach = math.hypot(cfg["cx"], cfg["cy"]) + cfg["weld_r"]
+    if outside_pct > 0.01 or weld_reach > R_c:
+        msg = (f"CONTAINER CHECK FAILED: {outside_pct:.1f}% of port area outside; "
+               f"weld chamber reaches r={weld_reach:.1f} mm > {R_c:.1f} mm")
+        if cfg.get("strict_container", False):
+            raise ValueError(msg)
+        print("WARNING: " + msg, file=sys.stderr)
+
     result = {
         "q1_ports": q1_metrics,
         "total_port_area": round(total_port_area, 3),
         "mandrel_valid": bool(mandrel.isValid()),
         "cap_valid": bool(cap.isValid()),
         "interference_mm3": round(float(mandrel.common(cap).Volume), 4),
+        "port_area_outside_container_pct": round(outside_pct, 2),
+        "weld_chamber_max_radius_mm": round(weld_reach, 2),
     }
 
     with open(out_path, "w") as f:
