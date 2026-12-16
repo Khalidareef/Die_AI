@@ -228,7 +228,17 @@ def main():
         D_die=base_cfg["D"], r_out_max=r_out_max,
     )
     base_cfg["weld_r"] = stage_b_final["weld_r_mm"]["value"]
+    # ---- التحقق النهائي بـ FreeCAD وتصدير STEP ----
+    r_out_max = float(base_cfg["r_out"] * max(best_scales))
+    stage_b_final = compute_stage_b_rules(
+        W=base_cfg["W"], H=base_cfg["H"], wall=base_cfg["wall"],
+        profile_zones=base_cfg["profile_zones"], n_cavities=4,
+        D_die=base_cfg["D"], r_out_max=r_out_max,
+    )
+    base_cfg["weld_r"] = stage_b_final["weld_r_mm"]["value"]
+    base_cfg["T_m"]    = stage_b_final["T_m_mm"]["value"]   # <--- أضف هذا السطر هنا
 
+    final_metrics = evaluate_in_freecad(best_scales, base_cfg, export_step=True)
     final_metrics = evaluate_in_freecad(best_scales, base_cfg, export_step=True)
     all5_ok, domain_details = check_domain_all5(final_metrics, domain)
     f_act, _, f_res = get_residuals(final_metrics)
@@ -284,6 +294,7 @@ def main():
     print(f"FreeCAD Interference    : {final_metrics['interference_mm3']} mm³")
     print("Saved Files             : multistart_20_runs.csv, final_design_report.json, out_4cav_*.step")
     print("=================================================================")
+
 
 
 if __name__ == "__main__":
